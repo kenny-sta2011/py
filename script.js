@@ -96,7 +96,7 @@ function showResult(r) {
   $("timer").hidden = true;
   $("result").hidden = false;
   $("result").innerHTML = `
-    <h2>Kunle Akande</h2>
+    <h2 class="who"></h2>
     <p class="score">${Number(r.total)}%</p>
     <h3>Grade ${r.grade}</h3>
     <p>Questions: ${Number(r.quiz)} / 60<br>Mini project: ${Number(r.project)} / 40</p>
@@ -106,6 +106,7 @@ function showResult(r) {
   $("result").querySelector(".details").textContent =
     `${r.date}. Minutes used: ${r.minutes}. Times left page: ${r.leaves}.`;
   $("result").querySelector(".mine").textContent = r.code || "No project code written.";
+  $("result").querySelector(".who").textContent = STUDENT;
   addReview(r.review, r.expected);
 }
 
@@ -254,6 +255,11 @@ document.addEventListener("visibilitychange", () => {
     save();
   }
 });
+
+// The name comes from STUDENT in exam.js
+document.title = `${STUDENT}'s Python Challenge`;
+$("brand").textContent = document.title;
+document.querySelector("#start h1").textContent = `${STUDENT.split(" ")[0]}, show what you know.`;
 
 const finished = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || "{}").result;
 if (finished) showResult(finished);
