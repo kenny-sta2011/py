@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kunle Akande's Python Challenge</title>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:wght@600;800&family=JetBrains+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <strong id="brand">Kunle Akande's Python Challenge</strong>
+    <span id="timer" hidden>1:30:00</span>
+  </header>
+
+  <main>
+    <section id="start">
+      <h1>Kunle, show what you know.</h1>
+      <p>60 objective questions and 1 mini project: basics, lists, tuples and decision making. You have 1 hour 30 minutes and one attempt only.</p>
+      <button id="startBtn">Start my test</button>
+    </section>
+
+    <section id="test" hidden>
+      <h2 id="hello"></h2>
+      <nav id="index" aria-label="Question list"></nav>
+
+      <div id="quiz">
+        <p id="question"></p>
+        <pre id="snippet"></pre>
+        <div id="options"></div>
+      </div>
+
+      <div id="project" hidden>
+        <h3>Mini project: the market list</h3>
+        <ol>
+          <li>Make a list called <code>cart</code> with "rice", "beans", "yam" (in that order).</li>
+          <li>Add "eggs" to the end.</li>
+          <li>Change "beans" to "garri".</li>
+          <li>Insert "milk" at the beginning.</li>
+          <li>Remove "yam".</li>
+          <li>Make a tuple called <code>prices</code> with 500, 1200, 300, 800.</li>
+          <li>Print these, each on its own line: the cart, the number of items in the cart, the total of prices, the highest price, the last item in the cart.</li>
+          <li>Use <code>if / elif / else</code> on the total of prices: 3000 or more prints "Expensive", 2000 or more prints "Moderate", anything else prints "Cheap".</li>
+          <li>If "milk" is in the cart print "Milk found", else print "No milk".</li>
+          <li>If "yam" is in the cart print "Yam found", else print "No yam".</li>
+        </ol>
+        <textarea id="code" spellcheck="false" aria-label="Your Python code" placeholder="# write your code here"></textarea>
+        <button id="runBtn" class="ghost">Run code</button>
+        <pre id="output">Your output shows here.</pre>
+      </div>
+
+      <div class="controls">
+        <button id="prevBtn" class="ghost">Back</button>
+        <button id="nextBtn">Next</button>
+        <button id="submitBtn" hidden>Submit test</button>
+      </div>
+    </section>
+
+    <section id="result" hidden></section>
+
+    <p id="message" role="alert"></p>
+  </main>
+
+  <script src="exam.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
