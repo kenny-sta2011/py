@@ -257,3 +257,16 @@ document.addEventListener("visibilitychange", () => {
 
 const finished = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || "{}").result;
 if (finished) showResult(finished);
+
+/* ---------- Stop copy and paste, and warn when he returns ---------- */
+["copy", "cut", "paste", "contextmenu", "dragstart", "drop"].forEach((type) => {
+  document.addEventListener(type, (e) => {
+    if ($("test").hidden) return;
+    e.preventDefault();
+    say("Copy and paste are turned off during the test.");
+  });
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || $("test").hidden) return;
+  say(`Warning: you have left the test page ${state.leaves} time(s). Your teacher will see this.`);
+});

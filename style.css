@@ -239,3 +239,13 @@ textarea:focus-visible {
 .mine {
   text-align: left;
 }
+
+#test {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#test textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
