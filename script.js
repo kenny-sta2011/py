@@ -1,278 +1,324 @@
 const $ = (id) => document.getElementById(id);
-const SAVE_KEY = "pythonTest";
+const KEY = "taiwoExam4";
+let exam = JSON.parse(localStorage.getItem(KEY) || "null");
+const save = () => localStorage.setItem(KEY, JSON.stringify(exam));
 
-let state = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
-let questions = [];
-let page = 0;
-let endTime = 0;
-let tick;
-let sending = false;
-let worker;
-let ready;
-
-const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-const say = (text) => ($("message").textContent = text);
-
-/* ---------- Python runner ---------- */
-function startPython() {
-  const source = `
-    importScripts("https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js");
-    const loading = loadPyodide().then((py) => { postMessage({ ready: true }); return py; });
-    onmessage = async (e) => {
-      const py = await loading;
-      const lines = [];
-      py.setStdout({ batched: (s) => lines.push(s) });
-      try {
-        py.runPython(e.data, { globals: py.toPy({}) });
-      } catch (err) {
-        lines.push(err.message.trim().split("\\n").pop());
-      }
-      postMessage({ output: lines.join("\\n") });
-    };`;
-  worker = new Worker(URL.createObjectURL(new Blob([source])));
-  ready = new Promise((resolve) => {
-    worker.addEventListener("message", (e) => e.data.ready && resolve());
-  });
-}
-
-async function runCode() {
-  const loaded = await Promise.race([
-    ready.then(() => true),
-    new Promise((r) => setTimeout(() => r(false), 20000)),
-  ]);
-  if (!loaded) return "Python could not load. Check your internet.";
-
-  return new Promise((resolve) => {
-    const limit = setTimeout(() => {
-      worker.terminate();
-      startPython();
-      resolve("Your code took too long to run.");
-    }, 8000);
-    worker.onmessage = (e) => {
-      if (e.data.output === undefined) return;
-      clearTimeout(limit);
-      resolve(e.data.output);
-    };
-    worker.postMessage($("code").value);
-  });
-}
-
-/* ---------- Review after submitting ---------- */
-function addReview(review, expected) {
-  const add = (parent, tag, text, className = "") => {
-    const element = document.createElement(tag);
-    element.textContent = text;
-    element.className = className;
-    parent.append(element);
-    return element;
-  };
-  const box = document.createElement("div");
-  box.className = "review";
-  box.hidden = true;
-
-  review.forEach((item, i) => {
-    const right = item.yours === item.correct;
-    const card = add(box, "article", "", right ? "right" : "wrong");
-    add(card, "h3", `Question ${i + 1}: ${right ? "Correct" : "Not correct"}`);
-    add(card, "p", item.q);
-    if (item.code) add(card, "pre", item.code);
-    add(card, "p", `Your answer: ${item.yours ?? "No answer"}`);
-    if (!right) add(card, "p", `Correct answer: ${item.correct}`);
-  });
-  add(box, "h3", "Mini project: expected output");
-  add(box, "pre", expected.join("\n"));
-
-  const button = add($("result"), "button", "Review answers");
-  button.onclick = () => {
-    box.hidden = !box.hidden;
-    button.textContent = box.hidden ? "Review answers" : "Hide answers";
-  };
-  $("result").append(box);
-}
-
-function showResult(r) {
-  $("start").hidden = true;
-  $("test").hidden = true;
-  $("timer").hidden = true;
-  $("result").hidden = false;
-  $("result").innerHTML = `
-    <h2 class="who"></h2>
-    <p class="score">${Number(r.total)}%</p>
-    <h3>Grade ${r.grade}</h3>
-    <p>Questions: ${Number(r.quiz)} / 60<br>Mini project: ${Number(r.project)} / 40</p>
-    <p class="details"></p>
-    <p><strong>Take a screenshot of this page and send it to your teacher.</strong></p>
-    <pre class="mine"></pre>`;
-  $("result").querySelector(".details").textContent =
-    `${r.date}. Minutes used: ${r.minutes}. Times left page: ${r.leaves}.`;
-  $("result").querySelector(".mine").textContent = r.code || "No project code written.";
-  $("result").querySelector(".who").textContent = STUDENT;
-  addReview(r.review, r.expected);
-}
-
-/* ---------- Test screens ---------- */
-function show() {
-  const onProject = page === questions.length;
-  $("quiz").hidden = onProject;
-  $("project").hidden = !onProject;
-  $("prevBtn").disabled = page === 0;
-  $("nextBtn").hidden = onProject;
-  $("submitBtn").hidden = !onProject;
-
-  if (!onProject) {
-    const item = questions[page];
-    $("question").textContent = `${page < 20 ? "Basics" : page < 34 ? "Lists" : page < 40 ? "Tuples" : "Decision making"}. Question ${page + 1} of ${questions.length}: ${item.q}`;
-    $("snippet").textContent = item.code;
-    $("snippet").hidden = !item.code;
-    $("options").replaceChildren(
-      ...item.options.map((text, i) => {
-        const button = document.createElement("button");
-        button.className = "option" + (state.answers[page] === i ? " picked" : "");
-        button.textContent = text;
-        button.onclick = () => {
-          state.answers[page] = i;
-          save();
-          show();
-        };
-        return button;
-      })
-    );
+const shuffle = (list) => {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
   }
-
-  // Question numbers start at [0], just like a Python list
-  $("index").replaceChildren(
-    ...[...questions, "project"].map((_, i) => {
-      const button = document.createElement("button");
-      const isProject = i === questions.length;
-      button.textContent = isProject ? "project" : `[${i}]`;
-      if (!isProject && state.answers[i] != null) button.className = "done";
-      if (i === page) button.className = "current";
-      button.onclick = () => {
-        page = i;
-        show();
-      };
-      return button;
-    })
-  );
-}
-
-function updateTimer() {
-  const left = Math.max(0, Math.round((endTime - Date.now()) / 1000));
-  const h = Math.floor(left / 3600);
-  const m = String(Math.floor((left % 3600) / 60)).padStart(2, "0");
-  const s = String(left % 60).padStart(2, "0");
-  $("timer").textContent = `${h}:${m}:${s}`;
-  $("timer").classList.toggle("low", left < 600);
-  if (left === 0) submit();
-}
-
-async function begin() {
-  $("startBtn").disabled = true;
-  say("Loading your test...");
-
-  try {
-    const data = await api({ action: "start", token: state.token });
-    if (data.token !== state.token) state = {};
-    state = {
-      token: data.token,
-      name: data.name,
-      answers: state.answers || [],
-      code: state.code || "",
-      leaves: state.leaves || 0,
-    };
-    save();
-    questions = data.questions;
-    endTime = Date.now() + data.secondsLeft * 1000;
-
-    $("code").value = state.code;
-    $("brand").textContent = `${data.name}'s Python Challenge`;
-    $("hello").textContent = `Good luck, ${data.name.split(" ")[0]}.`;
-    $("start").hidden = true;
-    $("test").hidden = false;
-    $("timer").hidden = false;
-    say("");
-    startPython();
-    show();
-    updateTimer();
-    tick = setInterval(updateTimer, 1000);
-  } catch (error) {
-    say(error.message);
-    $("startBtn").disabled = false;
-  }
-}
-
-async function submit() {
-  if (sending) return;
-  sending = true;
-  clearInterval(tick);
-  $("submitBtn").disabled = true;
-  say("Marking your test. Do not close this page.");
-
-  try {
-    const output = $("code").value.trim() ? await runCode() : "";
-    const r = await api({
-      action: "submit",
-      token: state.token,
-      answers: state.answers,
-      code: $("code").value,
-      output,
-      leaves: state.leaves,
-    });
-    showResult(r);
-    say("");
-  } catch (error) {
-    sending = false;
-    $("submitBtn").disabled = false;
-    say(`Not marked: ${error.message} Press Submit test again.`);
-    page = questions.length;
-    show();
-  }
-}
-
-$("startBtn").onclick = begin;
-$("prevBtn").onclick = () => { page--; show(); };
-$("nextBtn").onclick = () => { page++; show(); };
-$("submitBtn").onclick = () => {
-  const missed = questions.filter((_, i) => state.answers[i] == null).length;
-  if (confirm(`You have ${missed} unanswered questions. Submit now? You cannot retake this test.`)) submit();
+  return list;
 };
-$("runBtn").onclick = async () => {
-  $("output").textContent = "Running...";
-  $("output").textContent = await runCode();
-};
-$("code").oninput = () => {
-  state.code = $("code").value;
+const range = (n) => [...Array(n).keys()];
+
+function add(parent, tag, text = "", className = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = className;
+  parent.append(element);
+  return element;
+}
+
+const current = () => exam.order[exam.pos];
+const nextDeadline = () => Date.now() + SECONDS_EACH * 1000;
+
+function screen(name) {
+  ["start", "test", "break", "theory", "result"].forEach((id) => ($(id).hidden = id !== name));
+  $("timer").hidden = name !== "test" && name !== "theory";
+  $("message").textContent = "";
+  window.scrollTo(0, 0);
+}
+
+function begin(part) {
+  exam.part = part;
+  if (part === 1) {
+    exam.started = Date.now();
+    exam.deadline = nextDeadline();
+  } else {
+    exam.theoryStarted = Date.now();
+  }
   save();
+  resume();
+}
+
+function resume() {
+  if (exam.part === 1) showQuestion();
+  else if (exam.part === "break") showBreak();
+  else if (exam.part === 2) showTheory();
+  else showResult();
+  tick();
+}
+
+// Starts a new exam with the chosen part, or continues the saved one
+function openExam(part) {
+  if (exam) return resume();
+  exam = {
+    order: shuffle(range(OBJECTIVE.length)),
+    mix: OBJECTIVE.map(() => shuffle(range(4))),
+    theoryOrder: shuffle(range(WRITTEN.length)),
+    pos: 0,
+    answers: {},
+    theory: {},
+    leaves: 0,
+    finished: {},
+  };
+  begin(part);
+}
+
+function showBreak() {
+  const next = exam.finished[1] ? 2 : 1;
+  $("breakTitle").textContent = `Part ${3 - next} is complete`;
+  $("continueBtn").textContent = `Start Part ${next}`;
+  $("continueBtn").onclick = () => begin(next);
+  screen("break");
+}
+
+function endPart(part) {
+  exam.finished[part] = true;
+  if (exam.finished[1] && exam.finished[2]) return finish();
+  exam.part = "break";
+  save();
+  showBreak();
+}
+
+/* ---------- Part 1 ---------- */
+function showQuestion() {
+  if ($("test").hidden) screen("test");
+  const id = current();
+  const [question, code, options] = OBJECTIVE[id];
+  $("count").textContent = `Part 1: Question ${exam.pos + 1} of ${exam.order.length}`;
+  $("question").textContent = question;
+  $("snippet").textContent = code;
+  $("snippet").hidden = !code;
+  $("nextBtn").textContent = exam.pos === exam.order.length - 1 ? "Finish Part 1" : "Next";
+  $("options").replaceChildren();
+  exam.mix[id].forEach((choice) => {
+    const picked = exam.answers[id] === choice ? " picked" : "";
+    add($("options"), "button", options[choice], "option" + picked).onclick = () => {
+      exam.answers[id] = choice;
+      save();
+      showQuestion();
+    };
+  });
+}
+
+function next() {
+  if (exam.pos === exam.order.length - 1) return endPart(1);
+  exam.pos++;
+  exam.deadline = nextDeadline();
+  save();
+  $("message").textContent = "";
+  showQuestion();
+}
+
+/* ---------- Part 2 ---------- */
+function showTheory() {
+  screen("theory");
+  $("written").replaceChildren();
+  exam.theoryOrder.forEach((i, n) => {
+    const question = WRITTEN[i];
+    add($("written"), "h3", `Question ${n + 1}: ${question.title} (${question.marks} marks)`);
+    question.parts.forEach(([id, label, lines]) => {
+      add($("written"), "p", label, "ask");
+      const box = add($("written"), "textarea");
+      box.rows = lines;
+      box.spellcheck = false;
+      box.setAttribute("aria-label", label);
+      box.value = exam.theory[id] || "";
+      box.oninput = () => {
+        exam.theory[id] = box.value;
+        save();
+      };
+      box.onkeydown = (e) => {
+        if (e.key !== "Tab") return;
+        e.preventDefault();
+        box.setRangeText("    ", box.selectionStart, box.selectionEnd, "end");
+        box.oninput();
+      };
+    });
+  });
+}
+
+/* ---------- Timers ---------- */
+const format = (ms) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
-$("code").onkeydown = (e) => {
-  if (e.key !== "Tab") return;
-  e.preventDefault();
-  $("code").setRangeText("    ", $("code").selectionStart, $("code").selectionEnd, "end");
-};
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden && questions.length && !sending) {
-    state.leaves++;
-    save();
+
+function tick() {
+  if (!exam || !$("start").hidden) return;
+  if (exam.part === 1) {
+    const left = exam.started + OBJECTIVE_MINUTES * 60000 - Date.now();
+    if (left <= 0) return endPart(1);
+    if (Date.now() >= exam.deadline) return next();
+    $("timer").textContent = `Part 1: ${format(left)}`;
+    $("clock").textContent = `This question: ${format(exam.deadline - Date.now())}`;
+    $("clock").classList.toggle("low", exam.deadline - Date.now() < 20000);
+  } else if (exam.part === 2) {
+    const left = exam.theoryStarted + THEORY_MINUTES * 60000 - Date.now();
+    if (left <= 0) return endPart(2);
+    $("timer").textContent = `Part 2: ${format(left)}`;
   }
+}
+
+// The tutor's code for a practical mark. The list of codes is in marking_guide.txt
+function codeFor(mark) {
+  let hash = 2166136261;
+  for (const letter of `${mark}-tutor-daniel-${mark}`) {
+    hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
+  }
+  return String((hash >>> 0) % 1000000).padStart(6, "0");
+}
+
+/* ---------- Result ---------- */
+async function markPractical(box) {
+  add(box, "h2", "Marking your code...");
+  add(box, "p", "Keep this page open. You need internet. This can take a minute.");
+  try {
+    exam.marks = await markAnswers(exam.theory);
+    exam.practical = exam.marks.reduce((sum, m) => sum + m, 0);
+    save();
+    showResult();
+  } catch (error) {
+    add(box, "p", `${error.message}. Your answers are saved.`);
+    add(box, "button", "Try marking again").onclick = showResult;
+  }
+}
+
+function finish() {
+  exam.part = "done";
+  exam.date = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  save();
+  showResult();
+}
+
+function showResult() {
+  screen("result");
+  const box = $("result");
+  box.replaceChildren();
+
+  const score = OBJECTIVE.filter((_, i) => exam.answers[i] === 0).length;
+  // Objective counts for 40 marks and the practical (theory) for 60
+  const objective = Math.round((score / OBJECTIVE.length) * 40);
+  if (exam.practical === undefined) return markPractical(box);
+  const marked = true;
+  const practical = Math.round((exam.practical / 70) * 60);
+  const total = objective + practical;
+  const grade = total >= 70 ? "A" : total >= 60 ? "B" : total >= 50 ? "C" : total >= 45 ? "D" : "F";
+
+  add(box, "h2", STUDENT);
+  add(box, "p", `Objective: ${score} of ${OBJECTIVE.length} correct (${objective} of 40 marks).`);
+  add(box, "p", `${exam.date}. Times left page: ${exam.leaves}.`);
+
+  add(box, "p", `${total}%`, "score");
+  add(box, "h3", `Grade ${grade}. Practical: ${practical} of 60 marks.`);
+  if (exam.marks) {
+    add(box, "p", WRITTEN.map((q, i) => `${q.title}: ${exam.marks[i]}/${q.marks}`).join("\n"), "ask");
+  }
+  if (total < PASS_MARK) add(box, "p", `The pass mark for the certificate is ${PASS_MARK}%.`);
+
+  const input = add(box, "input");
+  input.placeholder = "Tutor code (only if your tutor gives one)";
+  input.setAttribute("aria-label", "Tutor code");
+  add(box, "button", "Use tutor mark").onclick = () => {
+    const mark = range(71).find((m) => codeFor(m) === input.value.trim());
+    if (mark === undefined) {
+      $("message").textContent = "That code is not correct.";
+      return;
+    }
+    exam.practical = mark;
+    delete exam.marks;
+    save();
+    showResult();
+  };
+
+  const written = WRITTEN.map((q) =>
+    `${q.title.toUpperCase()} (${q.marks} marks)\n` +
+    q.parts.map(([id, label]) => `\n${label}\nANSWER:\n${exam.theory[id] || "No answer"}`).join("\n")
+  ).join("\n\n----------\n\n");
+
+  add(box, "button", "Download my answers").onclick = () => {
+    const report = `${STUDENT}\nObjective: ${score}/${OBJECTIVE.length} (${objective}/40). Total: ${total}%\n` +
+      `${exam.date}. Times left page: ${exam.leaves}\n\n${written}`;
+    download(URL.createObjectURL(new Blob([report], { type: "text/plain" })), `${STUDENT} answers.txt`);
+  };
+
+  if (marked && total >= PASS_MARK) {
+    const svg = certificateSVG(STUDENT, TOPICS, exam.date);
+    const card = add(box, "div", "", "certificate");
+    card.innerHTML = svg;
+    add(box, "button", "Download certificate").onclick = () => savePNG(svg, `${STUDENT} certificate.png`);
+    add(box, "button", "Print certificate").onclick = () => window.print();
+  }
+
+  const review = document.createElement("div");
+  review.hidden = true;
+  OBJECTIVE.forEach(([question, code, options], i) => {
+    const mine = exam.answers[i];
+    add(review, "pre", `${question}\n${code}\n\nYour answer: ${options[mine] ?? "No answer"}\nCorrect answer: ${options[0]}`,
+      mine === 0 ? "right" : "wrong");
+  });
+  add(box, "button", "Review objective answers").onclick = () => (review.hidden = !review.hidden);
+  box.append(review);
+}
+
+function download(url, name) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+}
+
+function savePNG(svg, name) {
+  const image = new Image();
+  image.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1600;
+    canvas.height = 1130;
+    canvas.getContext("2d").drawImage(image, 0, 0, 1600, 1130);
+    download(canvas.toDataURL("image/png"), name);
+  };
+  image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+/* ---------- Buttons ---------- */
+document.querySelectorAll(".endBtn").forEach((button) => {
+  button.onclick = () => {
+    if (confirm("End the whole exam now? Only what you have answered will be marked. You cannot come back.")) finish();
+  };
 });
+$("startBtn").onclick = () => openExam(1);
+$("startTheoryBtn").onclick = () => openExam(2);
+$("nextBtn").onclick = () => {
+  const last = exam.pos === exam.order.length - 1;
+  if (exam.answers[current()] === undefined && !confirm("You have not answered. You cannot come back. Continue?")) return;
+  if (last) endPart(1);
+  else next();
+};
+$("submitBtn").onclick = () => {
+  if (confirm("Submit Part 2 now? You cannot come back to it.")) endPart(2);
+};
 
-// The name comes from STUDENT in exam.js
-document.title = `${STUDENT}'s Python Challenge`;
-$("brand").textContent = document.title;
-document.querySelector("#start h1").textContent = `${STUDENT.split(" ")[0]}, show what you know.`;
-
-const finished = JSON.parse(localStorage.getItem(ATTEMPT_KEY) || "{}").result;
-if (finished) showResult(finished);
-
-/* ---------- Stop copy and paste, and warn when he returns ---------- */
 ["copy", "cut", "paste", "contextmenu", "dragstart", "drop"].forEach((type) => {
   document.addEventListener(type, (e) => {
-    if ($("test").hidden) return;
+    if ($("test").hidden && $("theory").hidden) return;
     e.preventDefault();
-    say("Copy and paste are turned off during the test.");
+    $("message").textContent = "Copy and paste are turned off during the test.";
   });
 });
+
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden || $("test").hidden) return;
-  say(`Warning: you have left the test page ${state.leaves} time(s). Your teacher will see this.`);
+  if ($("test").hidden && $("theory").hidden) return;
+  if (document.hidden) {
+    exam.leaves++;
+    save();
+  } else {
+    $("message").textContent = `Warning: you have left the exam page ${exam.leaves} time(s).`;
+  }
 });
+
+document.title = `${STUDENT}: Python Examination`;
+$("brand").textContent = document.title;
+if (exam && exam.part === "done") showResult();
+setInterval(tick, 500);
