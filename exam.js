@@ -2,7 +2,7 @@
 const STUDENT = "OLOJA-ADEYANJU TAIWO";
 
 // TESTING: set to 1 so you can see the certificate. CHANGE IT TO 60 BEFORE HIS REAL EXAM.
-const PASS_MARK = 70;
+const PASS_MARK = 60;
 
 // Minutes for each part, and seconds allowed on each objective question
 const OBJECTIVE_MINUTES = 60;
